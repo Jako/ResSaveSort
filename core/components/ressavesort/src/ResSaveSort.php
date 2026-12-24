@@ -2,7 +2,7 @@
 /**
  * ResSaveSort
  *
- * Copyright 2013-2024 by Thomas Jakobi <office@treehillstudio.com>
+ * Copyright 2013-2026 by Thomas Jakobi <office@treehillstudio.com>
  *
  * @package ressavesort
  * @subpackage classfile
@@ -39,7 +39,7 @@ class ResSaveSort
      * The version
      * @var string $version
      */
-    public $version = '1.1.1';
+    public $version = '1.1.2';
 
     /**
      * The class options
@@ -56,7 +56,6 @@ class ResSaveSort
     public function __construct(modX &$modx, $options = [])
     {
         $this->modx =& $modx;
-        $this->namespace = $this->getOption('namespace', $options, $this->namespace);
 
         $corePath = $this->getOption('core_path', $options, $this->modx->getOption('core_path', null, MODX_CORE_PATH) . 'components/' . $this->namespace . '/');
         $assetsPath = $this->getOption('assets_path', $options, $this->modx->getOption('assets_path', null, MODX_ASSETS_PATH) . 'components/' . $this->namespace . '/');
@@ -139,7 +138,24 @@ class ResSaveSort
             $this->modx->controller->addJavascript($jsUrl . 'ressavesort.min.js?v=v' . $this->version);
         }
         $this->modx->controller->addHtml('<script type="text/javascript">'
-            . 'ResSaveSort.config = ' . json_encode($this->options, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . ';'
+            . 'ResSaveSort.config = ' . json_encode($this->getManagerOptions(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . ';'
             . '</script>');
+    }
+
+    /**
+     * Get the options used by the manager scripts, so that no server paths are output in the manager
+     *
+     * @param array|null $options Options to filter instead of the class options
+     * @return array
+     */
+    public function getManagerOptions(?array $options = null): array
+    {
+        return array_intersect_key($options ?? $this->options, array_flip([
+            'assetsUrl',
+            'connectorUrl',
+            'debug',
+            'modxversion',
+            'version',
+        ]));
     }
 }

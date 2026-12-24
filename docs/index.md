@@ -15,4 +15,4 @@ containers after saving resources.
 
 ### License
 
-The project is licensed under the [GPLv2 license](https://github.com/Jako/ResSaveSort/LICENSE.md).
+The project is licensed under the [GPLv2 license](https://github.com/Jako/ResSaveSort/blob/master/LICENSE.md).

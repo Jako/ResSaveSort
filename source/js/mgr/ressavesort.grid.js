@@ -1,29 +1,32 @@
 ResSaveSort.grid.Systemsetting = function (config) {
     config = config || {};
     this.ident = 'ressavesort-systemsetting-' + Ext.id();
-    this.buttonColumnTpl = new Ext.XTemplate('<tpl for=".">'
-        + '<tpl if="action_buttons !== null">'
-        + '<ul class="action-buttons">'
-        + '<tpl for="action_buttons">'
-        + '<li><i class="icon {className} icon-{icon}" title="{text}"></i></li>'
-        + '</tpl>'
-        + '</ul>'
-        + '</tpl>'
-        + '</tpl>', {
+    this.buttonColumnTpl = new Ext.XTemplate('<tpl for=".">' +
+        '<tpl if="action_buttons !== null">' +
+        '<ul class="action-buttons">' +
+        '<tpl for="action_buttons">' +
+        '<li><i class="icon {className} icon-{icon}" title="{text}"></i></li>' +
+        '</tpl>' +
+        '</ul>' +
+        '</tpl>' +
+        '</tpl>', {
         compiled: true
     });
+    var entries = this.decodeValue(config.value);
+    // Keep an invalid value, so that it is not replaced by an empty list
+    this.invalidValue = (entries === null) ? config.value : null;
     this.hiddenField = new Ext.form.TextArea({
         name: config.hiddenName || config.name,
         hidden: true
     });
     Ext.applyIf(config, {
         id: this.ident + '-systemsetting-grid',
-        cls: 'ressavesort-panel',
+        cls: 'modx-grid modx-grid-small',
         fields: ['id', 'sortby', 'sortdir', 'sortcontainer', 'rank'],
         autoHeight: true,
         store: new Ext.data.JsonStore({
             fields: ['id', 'sortby', 'sortdir', 'sortcontainer', 'rank'],
-            data: Ext.util.JSON.decode(config.value)
+            data: entries || []
         }),
         enableDragDrop: true,
         ddGroup: this.ident + '-systemsetting-grid-dd',
@@ -36,13 +39,7 @@ ResSaveSort.grid.Systemsetting = function (config) {
             editable: true,
             editor: {
                 xtype: 'textfield',
-                allowBlank: false,
-                listeners: {
-                    change: {
-                        fn: this.saveValue,
-                        scope: this
-                    }
-                }
+                allowBlank: false
             },
             width: 100
         }, {
@@ -50,13 +47,7 @@ ResSaveSort.grid.Systemsetting = function (config) {
             dataIndex: 'sortdir',
             editable: true,
             editor: {
-                xtype: 'textfield',
-                listeners: {
-                    change: {
-                        fn: this.saveValue,
-                        scope: this
-                    }
-                }
+                xtype: 'textfield'
             },
             width: 100
         }, {
@@ -64,13 +55,7 @@ ResSaveSort.grid.Systemsetting = function (config) {
             dataIndex: 'sortcontainer',
             editable: true,
             editor: {
-                xtype: 'textfield',
-                listeners: {
-                    change: {
-                        fn: this.saveValue,
-                        scope: this
-                    }
-                }
+                xtype: 'textfield'
             },
             width: 100
         }, {
@@ -80,7 +65,7 @@ ResSaveSort.grid.Systemsetting = function (config) {
             },
             menuDisabled: true,
             width: 30,
-            align: 'right'
+            fixed: true,
         }, {
             dataIndex: 'rank',
             hidden: true
@@ -98,6 +83,11 @@ ResSaveSort.grid.Systemsetting = function (config) {
             render: {
                 fn: this.renderListener,
                 scope: this
+            },
+            // Fired after the record contains the new value, the editor change event is fired before
+            afteredit: {
+                fn: this.saveValue,
+                scope: this
             }
         }
     });
@@ -105,6 +95,21 @@ ResSaveSort.grid.Systemsetting = function (config) {
 };
 Ext.extend(ResSaveSort.grid.Systemsetting, MODx.grid.LocalGrid, {
     windows: {},
+    // Returns null, if the value is not a JSON encoded array of objects
+    decodeValue: function (value) {
+        if (!value || !String(value).trim()) {
+            return [];
+        }
+        try {
+            var entries = Ext.util.JSON.decode(value);
+            var isValid = Ext.isArray(entries) && entries.every(function (entry) {
+                return Ext.isObject(entry);
+            });
+            return isValid ? entries : null;
+        } catch (e) {
+            return null;
+        }
+    },
     getMenu: function () {
         var m = [];
         m.push({
@@ -127,61 +132,50 @@ Ext.extend(ResSaveSort.grid.Systemsetting, MODx.grid.LocalGrid, {
     removeEntry: function () {
         Ext.Msg.confirm(_('remove') || '', _('confirm_remove') || '', function (e) {
             if (e === 'yes') {
-                var ds = this.getStore();
                 var rows = this.getSelectionModel().getSelections();
                 if (!rows.length) {
                     return false;
                 }
-                for (var i = 0; i < rows.length; i++) {
-                    var id = rows[i].id;
-                    var index = ds.findBy(function (record, id) {
-                        if (record.id === id) {
-                            return true;
-                        }
-                    });
-                    ds.removeAt(index);
-                }
+                this.getStore().remove(rows);
                 this.getView().refresh();
                 this.saveValue();
             }
         }, this);
     },
     renderListener: function (grid, a, b, c) {
-        if (!(grid.container instanceof Ext.Layer)) {
-            new Ext.dd.DropTarget(grid.container, {
-                copy: false,
-                ddGroup: this.ident + '-systemsetting-grid-dd',
-                notifyDrop: function (dd, e, data) {
-                    var ds = grid.store;
-                    var sm = grid.getSelectionModel();
-                    var rows = sm.getSelections();
+        new Ext.dd.DropTarget(grid.container, {
+            copy: false,
+            ddGroup: this.ident + '-systemsetting-grid-dd',
+            notifyDrop: function (dd, e, data) {
+                var ds = grid.store;
+                var sm = grid.getSelectionModel();
+                var rows = sm.getSelections();
 
-                    var dragData = dd.getDragData(e);
-                    if (dragData) {
-                        var cindex = dragData.rowIndex;
-                        if (typeof (cindex) !== "undefined") {
-                            for (var i = 0; i < rows.length; i++) {
-                                ds.remove(ds.getById(rows[i].id));
-                            }
-                            ds.insert(cindex, data.selections);
-                            sm.clearSelections();
+                var dragData = dd.getDragData(e);
+                if (dragData) {
+                    var cindex = dragData.rowIndex;
+                    if (typeof (cindex) !== "undefined") {
+                        for (var i = 0; i < rows.length; i++) {
+                            ds.remove(ds.getById(rows[i].id));
                         }
+                        ds.insert(cindex, data.selections);
+                        sm.clearSelections();
                     }
-                    grid.getView().refresh();
-                    grid.saveValue();
                 }
-            });
-            this.add(this.hiddenField);
+                grid.getView().refresh();
+                grid.saveValue();
+            }
+        });
+        this.add(this.hiddenField);
+        if (this.invalidValue === null) {
             this.saveValue();
         } else {
-            grid.container.addListener('beforestartedit', function () {
-                return false;
-            });
-            console.log(grid);
-            return false;
+            this.hiddenField.setValue(this.invalidValue);
+            MODx.msg.alert(_('error'), _('ressavesort.invalid_value') + '<br><br><code>' + Ext.util.Format.htmlEncode(this.invalidValue) + '</code>');
         }
     },
-    buttonColumnRenderer: function () {
+    buttonColumnRenderer: function (value, metaData) {
+        metaData.css = 'x-grid-cell-icons';
         var values = {
             action_buttons: [{
                 className: 'remove',
@@ -210,11 +204,18 @@ Ext.extend(ResSaveSort.grid.Systemsetting, MODx.grid.LocalGrid, {
     saveValue: function () {
         var value = [];
         Ext.each(this.getStore().getRange(), function (record) {
-            value.push({
+            var entry = {
                 sortby: record.data.sortby,
                 sortdir: record.data.sortdir,
                 sortcontainer: record.data.sortcontainer
+            };
+            // Don't save a blank row, it would sort every container
+            var isBlank = Object.keys(entry).every(function (key) {
+                return entry[key] === undefined || entry[key] === null || String(entry[key]).trim() === '';
             });
+            if (!isBlank) {
+                value.push(entry);
+            }
         });
         this.hiddenField.setValue(Ext.util.JSON.encode(value));
     }
